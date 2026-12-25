@@ -53,6 +53,10 @@ spec:
                   name: {{ required "existingSecret is required" $.Values.existingSecret | quote }}
                   key: {{ . }}
             {{- end }}
+            {{- if and .Values.routerEnabled .Values.routerCAConfigMap }}
+            - name: SSL_CERT_DIR
+              value: /etc/ssl/certs:/etc/router-ca
+            {{- end }}
           readinessProbe:
             tcpSocket:
               port: http
@@ -61,7 +65,17 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /data
+            {{- if and .Values.routerEnabled .Values.routerCAConfigMap }}
+            - name: router-ca
+              mountPath: /etc/router-ca
+              readOnly: true
+            {{- end }}
       volumes:
+        {{- if and .Values.routerEnabled .Values.routerCAConfigMap }}
+        - name: router-ca
+          configMap:
+            name: {{ .Values.routerCAConfigMap | quote }}
+        {{- end }}
         - name: data
           persistentVolumeClaim:
             claimName: {{ default .Release.Name .Values.persistence.existingClaim }}

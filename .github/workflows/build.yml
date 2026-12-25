@@ -27,7 +27,7 @@ jobs:
       - run: go vet ./...
       - run: go test ./...
       - run: helm lint deploy/helm/mikrotik-vpn-manager --strict
-      - run: helm template vpn-manager deploy/helm/mikrotik-vpn-manager --set httpRoute.enabled=true --set routerEnabled=true >/dev/null
+      - run: helm template vpn-manager deploy/helm/mikrotik-vpn-manager --set httpRoute.enabled=true --set routerEnabled=true --set routerCAConfigMap=router-ca >/dev/null
 
   image:
     needs: check

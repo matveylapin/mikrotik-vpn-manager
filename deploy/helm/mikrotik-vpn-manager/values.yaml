@@ -8,6 +8,9 @@ imagePullSecrets: []
 existingSecret: vpn-manager
 routerEnabled: false
 
+# Optional ConfigMap containing only public PEM CA certificates.
+routerCAConfigMap: ""
+
 persistence:
   storageClass: local-path
   size: 1Gi

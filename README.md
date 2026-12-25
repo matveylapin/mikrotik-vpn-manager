@@ -87,6 +87,11 @@ Create the `vpn-manager` namespace and a Secret named `vpn-manager` containing
 `routerEnabled=true`. Keep credentials out of Helm values. Restart the Deployment
 after changing the Secret.
 
+For a private RouterOS CA, create a ConfigMap in the release namespace with
+the public PEM certificate and set `routerCAConfigMap` to its name. The app
+loads these certificates alongside the system roots when `routerEnabled=true`.
+Use a new ConfigMap name on rotation to restart the pod. Never include private keys.
+
 Use a published chart version and your Kubernetes context. Private packages
 require `helm registry login ghcr.io` and an image pull secret in the namespace.
 
