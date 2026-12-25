@@ -102,6 +102,8 @@ tasks:
     preconditions:
       - sh: test -z "$(git status --porcelain)"
         msg: Working tree is not clean. Commit changes first.
+      - sh: git remote get-url origin >/dev/null
+        msg: Configure the GitHub origin remote first.
     cmds:
       - |
         set -eu
