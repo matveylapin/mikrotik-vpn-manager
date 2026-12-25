@@ -107,18 +107,18 @@ tasks:
     cmds:
       - |
         set -eu
-        tag=$(date +%y%m%d-%H%M)
+        TAG=$(date -u -d "@$(git log -1 --format=%ct)" +%y.%m.%d-%H%M)
 
-        if git show-ref --verify --quiet "refs/tags/$tag"; then
-          echo "Tag $tag already exists. Wait until the next minute." >&2
+        if git show-ref --verify --quiet "refs/tags/$TAG"; then
+          echo "Tag $TAG already exists. Wait until the next minute." >&2
           exit 1
         fi
 
-        git tag "$tag"
+        git tag "$TAG"
 
-        if ! git push origin "refs/tags/$tag"; then
-          echo "Tag $tag remains local. Retry with git push origin refs/tags/$tag" >&2
+        if ! git push origin "refs/tags/$TAG"; then
+          echo "Tag $TAG remains local. Retry with git push origin refs/tags/$TAG" >&2
           exit 1
         fi
 
-        echo "Pushed $tag. Check GitHub Actions for publication status."
+        echo "Pushed $TAG. Check GitHub Actions for publication status."
