@@ -107,7 +107,7 @@ tasks:
     cmds:
       - |
         set -eu
-        TAG=$(date -u -d "@$(git log -1 --format=%ct)" +%y.%m.%d-%H%M)
+        TAG=$(date -u -d "@$(git log -1 --format=%ct)" +%y%m%d-%H%M)
 
         if git show-ref --verify --quiet "refs/tags/$TAG"; then
           echo "Tag $TAG already exists. Wait until the next minute." >&2
