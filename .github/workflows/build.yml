@@ -38,7 +38,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Resolve image
         run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
-      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-qemu-action@v4
         with:
           platforms: arm64
       - uses: docker/setup-buildx-action@v4
