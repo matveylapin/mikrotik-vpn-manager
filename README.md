@@ -34,7 +34,10 @@ can route unrelated sites through the tunnel.
    address list. Leave the management host and the app server out of that list.
 2. Enable the [RouterOS REST API](https://manual.mikrotik.com/docs/developer-guides/rest-api/)
    over `www-ssl`. Restrict access to the app server and use a dedicated account
-   with `read`, `write` and `rest-api`. The app must trust the server certificate.
+   with `read`, `api` and `rest-api` to verify connectivity. RouterOS uses the
+   `api` policy internally for REST. Leave the standalone `api` and `api-ssl`
+   services disabled. The app must trust the server certificate. Grant `write`
+   only when ready to apply changes. It permits changes beyond the managed rule.
 3. Exclude the selected connections from FastTrack. Put exceptions for local
    networks, management traffic, inter-site routes and the VPN endpoint before
    the managed rule. Check for conflicting marks from awg-proxy or other rules.
