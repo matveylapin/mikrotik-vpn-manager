@@ -1,0 +1,68 @@
+name: Build and release
+
+on:
+  push:
+    branches: ['**']
+    tags: ['[0-9][0-9][0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9]']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+      - uses: azure/setup-helm@v4
+      - run: npm ci --prefix web
+      - run: npm run build --prefix web
+      - run: go vet ./...
+      - run: go test ./...
+      - run: helm lint deploy/helm/mikrotik-vpn-manager --strict
+      - run: helm template vpn-manager deploy/helm/mikrotik-vpn-manager --set httpRoute.enabled=true --set routerEnabled=true >/dev/null
+
+  image:
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve image
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@v3
+      - uses: azure/setup-helm@v4
+        if: github.ref_type == 'tag'
+      - name: Package chart
+        if: github.ref_type == 'tag'
+        run: bash deploy/package.sh "$GITHUB_REF_NAME" "$IMAGE"
+      - uses: docker/login-action@v3
+        if: github.ref_type == 'tag'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/arm64,linux/amd64
+          push: ${{ github.ref_type == 'tag' }}
+          tags: ${{ env.IMAGE }}:${{ github.ref_type == 'tag' && github.ref_name || github.sha }}
+      - name: Publish OCI chart
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GH_TOKEN" | helm registry login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          helm push bin/*.tgz "oci://$IMAGE/charts"

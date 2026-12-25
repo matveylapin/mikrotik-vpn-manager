@@ -1,0 +1,8 @@
+web/node_modules/
+web/dist/
+*.db*
+.env*
+/mikrotik-vpn-manager
+/tools/
+bin/
+.task/

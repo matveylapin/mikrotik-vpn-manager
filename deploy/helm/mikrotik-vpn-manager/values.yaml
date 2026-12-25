@@ -1,0 +1,30 @@
+image:
+  repository: ghcr.io/matveylapin/mikrotik-vpn-manager
+  tag: "" # Defaults to Chart.appVersion
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# ADMIN_PASSWORD is always required. Enable RouterOS only with credentials.
+existingSecret: vpn-manager
+routerEnabled: false
+
+persistence:
+  storageClass: local-path
+  size: 1Gi
+  existingClaim: ""
+
+httpRoute:
+  enabled: false
+  parentRefs:
+    - name: lan
+      namespace: traefik
+      sectionName: websecure
+  hostnames:
+    - vpn.home.kbpso.xyz
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 32Mi
+  limits:
+    memory: 128Mi

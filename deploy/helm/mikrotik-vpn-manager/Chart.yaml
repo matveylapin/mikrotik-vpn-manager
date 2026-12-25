@@ -1,0 +1,6 @@
+apiVersion: v2
+name: mikrotik-vpn-manager
+description: IPv4 routing policy manager for MikroTik RouterOS
+type: application
+version: 0.0.0
+appVersion: "dev"

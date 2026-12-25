@@ -1,0 +1,124 @@
+version: '3'
+
+vars:
+  CHART: deploy/helm/mikrotik-vpn-manager
+  NAME: vpn-manager
+  NS: vpn-manager
+
+tasks:
+  default:
+    desc: List available tasks
+    cmds:
+      - task --list
+
+  deps:
+    desc: Install frontend and Go dependencies
+    cmds:
+      - npm ci --prefix web
+      - go mod download
+
+  build-web:
+    run: once
+    desc: Type-check and build the embedded UI
+    cmds:
+      - npm run build --prefix web
+
+  dev:
+    desc: Run the app locally with the embedded UI
+    deps: [build-web]
+    cmds:
+      - go run .
+
+  build:
+    desc: Build the standalone server in bin/
+    deps: [build-web]
+    cmds:
+      - mkdir -p bin
+      - CGO_ENABLED=0 go build -o bin/mikrotik-vpn-manager .
+
+  test:
+    desc: Run Go tests including the RouterOS mock
+    deps: [build-web]
+    cmds:
+      - go test ./...
+
+  lint:
+    desc: Check Go formatting, vet, TypeScript and Helm
+    deps: [build-web, helm-lint]
+    cmds:
+      - test -z "$(gofmt -l *.go)"
+      - go vet ./...
+
+  check:
+    desc: Run all checks before release
+    deps: [test, lint]
+
+  docker-build:
+    desc: Build a local dev image
+    cmds:
+      - docker build -t mikrotik-vpn-manager:dev .
+
+  helm-lint:
+    desc: Validate the chart and render the optional HTTPRoute
+    cmds:
+      - helm lint {{.CHART}} --strict
+      - helm template {{.NAME}} {{.CHART}} --set httpRoute.enabled=true --set routerEnabled=true >/dev/null
+
+  helm-template:
+    desc: Render manifests (pass overrides after --)
+    cmds:
+      - helm template {{.NAME}} {{.CHART}} -n {{.NS}} {{.CLI_ARGS}}
+
+  helm-package:
+    desc: Package the release chart in bin/ (TAG=YYMMDD-HHMM)
+    requires:
+      vars: [TAG]
+    env:
+      RELEASE_TAG: '{{.TAG}}'
+    cmds:
+      - bash deploy/package.sh "$RELEASE_TAG"
+
+  helm-install:
+    desc: Install or upgrade from local chart (TAG and CONTEXT required)
+    requires:
+      vars: [TAG, CONTEXT]
+    env:
+      RELEASE_TAG: '{{.TAG}}'
+      KUBE_CONTEXT: '{{.CONTEXT}}'
+    cmds:
+      - helm upgrade --install {{.NAME}} {{.CHART}} --kube-context "$KUBE_CONTEXT" -n {{.NS}} --create-namespace --set-string image.tag="$RELEASE_TAG" --wait {{.CLI_ARGS}}
+
+  port-forward:
+    desc: Open the cluster service locally on port 8788
+    requires:
+      vars: [CONTEXT]
+    cmds:
+      - kubectl --context {{.CONTEXT | shellQuote}} -n {{.NS}} port-forward svc/{{.NAME}} 8788:8787
+
+  release:
+    desc: Tag the current commit with local time YYMMDD-HHMM and push to origin
+    silent: true
+    prompt: Push release tag and publish the image and chart via GitHub Actions?
+    preconditions:
+      - sh: test -z "$(git status --porcelain)"
+        msg: Working tree is not clean. Commit changes first.
+      - sh: git remote get-url origin >/dev/null
+        msg: Configure the GitHub origin remote first.
+    cmds:
+      - |
+        set -eu
+        tag=$(date +%y%m%d-%H%M)
+
+        if git show-ref --verify --quiet "refs/tags/$tag"; then
+          echo "Tag $tag already exists. Wait until the next minute." >&2
+          exit 1
+        fi
+
+        git tag "$tag"
+
+        if ! git push origin "refs/tags/$tag"; then
+          echo "Tag $tag remains local. Retry with git push origin refs/tags/$tag" >&2
+          exit 1
+        fi
+
+        echo "Pushed $tag. Check GitHub Actions for publication status."
