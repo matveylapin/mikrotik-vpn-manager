@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -50,7 +51,23 @@ func (r *router) call(method, path string, data row, out any) error {
 	defer res.Body.Close()
 
 	if res.StatusCode/100 != 2 {
-		return fmt.Errorf("RouterOS %s %s: %s", method, path, res.Status)
+		failure := fmt.Errorf("RouterOS %s %s: %s", method, path, res.Status)
+
+		var reply struct {
+			Detail string `json:"detail"`
+		}
+
+		if err := json.NewDecoder(io.LimitReader(res.Body, 4096)).Decode(&reply); err != nil {
+			return failure
+		}
+
+		detail := strings.Join(strings.Fields(reply.Detail), " ")
+
+		if detail == "" {
+			return failure
+		}
+
+		return fmt.Errorf("%w: %.240s", failure, detail)
 	}
 
 	if out != nil {

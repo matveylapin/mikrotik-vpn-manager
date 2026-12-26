@@ -77,3 +77,29 @@ func TestSwitch(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+func TestRouterErrorDetail(t *testing.T) {
+	const prefix = "RouterOS PUT /ip/firewall/address-list: 500 Internal Server Error"
+
+	for _, tc := range []struct {
+		body string
+		want string
+	}{
+		{`{"error":500,"message":"Internal Server Error","detail":"not enough permissions (9)"}`, prefix + ": not enough permissions (9)"},
+		{`{"message":"Internal Server Error"}`, prefix},
+		{"<html>Bad gateway</html>", prefix},
+	} {
+		srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			w.WriteHeader(http.StatusInternalServerError)
+			w.Write([]byte(tc.body))
+		}))
+
+		r := router{srv.URL, "test", "test", srv.Client()}
+		err := r.call("PUT", lists, row{"address": "192.0.2.1"}, nil)
+		srv.Close()
+
+		if err == nil || err.Error() != tc.want {
+			t.Fatalf("got %v, want %q", err, tc.want)
+		}
+	}
+}
