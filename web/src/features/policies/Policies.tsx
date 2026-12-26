@@ -233,6 +233,18 @@ function Editor({ m, p }: { m: Manager; p: Policy }) {
                   </small>
                 )}
               </p>
+              {!!review.state.Skipped?.length && (
+                <details open>
+                  <summary>
+                    {t.skippedBroad} ({review.state.Skipped.length})
+                  </summary>
+                  <pre>
+                    {review.state.Skipped.map(
+                      ({ Site, CIDR }) => `${Site} / ${CIDR}`,
+                    ).join("\n")}
+                  </pre>
+                </details>
+              )}
               <details open>
                 <summary>{review.state.Networks?.length ?? 0} CIDR</summary>
                 <pre>{review.state.Networks?.join("\n")}</pre>

@@ -8,6 +8,7 @@ export type Config = {
 };
 export type Revision = Config & {
   NetworkCount?: number;
+  Skipped?: { Site: string; CIDR: string }[];
   Networks: string[] | null;
   At: string;
   ID: number;

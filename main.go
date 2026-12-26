@@ -32,10 +32,16 @@ type Config struct {
 	Hours   int
 }
 
+type SkippedNetwork struct {
+	Site string
+	CIDR string
+}
+
 type State struct {
 	Config
 	Networks     []string
-	NetworkCount int `json:"NetworkCount,omitempty"`
+	Skipped      []SkippedNetwork `json:"Skipped,omitempty"`
+	NetworkCount int              `json:"NetworkCount,omitempty"`
 	At           time.Time
 	Reason       string
 	ID           int64
@@ -59,28 +65,47 @@ func env(k, d string) string {
 }
 
 func parse(raw string) ([]string, error) {
+	return parseNetworks(raw, nil)
+}
+
+func parseNetworks(raw string, skipBroad func(string)) ([]string, error) {
 	parts := strings.FieldsFunc(raw, func(c rune) bool { return strings.ContainsRune(", \t\r\n", c) })
 
 	if len(parts) == 0 || len(parts) > 5000 {
 		return nil, errors.New("invalid_list")
 	}
 
-	for i, x := range parts {
+	networks := parts[:0]
+
+	for _, x := range parts {
 		if !strings.Contains(x, "/") {
 			x += "/32"
 		}
 
 		p, e := netip.ParsePrefix(x)
 
-		if e != nil || !p.Addr().Is4() || p.Bits() < 8 || !p.Addr().IsGlobalUnicast() || p.Addr().IsPrivate() || p.Masked() != p {
+		if e != nil || !p.Addr().Is4() || p.Masked() != p {
 			return nil, fmt.Errorf("invalid_network: %.50s", x)
 		}
 
-		parts[i] = p.String()
+		if p.Bits() < 8 && skipBroad != nil {
+			skipBroad(p.String())
+			continue
+		}
+
+		if p.Bits() < 8 || !p.Addr().IsGlobalUnicast() || p.Addr().IsPrivate() {
+			return nil, fmt.Errorf("invalid_network: %.50s", x)
+		}
+
+		networks = append(networks, p.String())
 	}
 
-	slices.Sort(parts)
-	return slices.Compact(parts), nil
+	if len(networks) == 0 {
+		return nil, errors.New("no_usable_networks")
+	}
+
+	slices.Sort(networks)
+	return slices.Compact(networks), nil
 }
 
 var source = "https://iplist.opencck.org/"
@@ -129,12 +154,16 @@ func build(c Config) (State, error) {
 			return s, fmt.Errorf("iplist_error: %s (%d)", site, res.StatusCode)
 		}
 
-		if _, e = parse(string(b)); e != nil {
+		networks, e := parseNetworks(string(b), func(cidr string) {
+			s.Skipped = append(s.Skipped, SkippedNetwork{Site: site, CIDR: cidr})
+		})
+
+		if e != nil {
 			return s, fmt.Errorf("%w: %s", e, site)
 		}
 
 		raw.WriteString("\n")
-		raw.Write(b)
+		raw.WriteString(strings.Join(networks, ","))
 	}
 
 	var e error

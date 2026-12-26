@@ -36,6 +36,8 @@
   "manual": "Manual",
   "scheduled": "Scheduled",
   "request_failed": "Request failed",
+  "skippedBroad": "Skipped IPList networks broader than /8",
+  "no_usable_networks": "No usable networks remain after filtering",
   "invalid_list": "The list is empty or exceeds 5,000 entries",
   "invalid_network": "Invalid network",
   "invalid_mode": "Invalid mode or interval",

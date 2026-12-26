@@ -42,7 +42,10 @@ to `vpn.db.demo` without contacting a router.
 
 Open **Policies**, select **Split tunnel**, choose services or enter IPv4 addresses and CIDRs, then
 click **Fetch and review**. Check the ranges before applying. A shared CDN range
-can route unrelated sites through the tunnel.
+can route unrelated sites through the tunnel. IPList prefixes shorter than /8
+are listed separately by domain in the preview and omitted from the router.
+Manual entries and exclusions reject those prefixes. If a selected service has
+no usable networks, the update stops and the active policy stays in place.
 
 ## Connect RouterOS
 
