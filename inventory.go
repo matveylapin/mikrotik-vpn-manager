@@ -28,10 +28,11 @@ type View struct {
 }
 
 type Inventory struct {
-	Policies   []View
-	Devices    []Device
-	Exclusions []string
-	Demo       bool
+	RouterUnchanged bool `json:"RouterUnchanged,omitempty"`
+	Policies        []View
+	Devices         []Device
+	Exclusions      []string
+	Demo            bool
 }
 
 func (r *router) rows(path string) ([]row, error) {

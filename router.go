@@ -74,7 +74,9 @@ func (r *router) call(method, path string, data row, out any) error {
 		return json.NewDecoder(res.Body).Decode(out)
 	}
 
-	return nil
+	// Drain successful mutation responses so the transport can reuse TLS connections.
+	_, err := io.Copy(io.Discard, res.Body)
+	return err
 }
 
 type policyRouter struct {
@@ -132,7 +134,7 @@ func (r policyRouter) entries(name string) ([]row, error) {
 	return rows, e
 }
 
-func (r policyRouter) apply(s State, expected row) error {
+func (r policyRouter) apply(s State, expected row, progress *applyProgress) error {
 	if r.base == "" {
 		return nil
 	}
@@ -160,6 +162,7 @@ func (r policyRouter) apply(s State, expected row) error {
 
 		if s.Mode == "full" {
 			name = r.prefix + "full"
+
 			if len(targets) == 0 && s.Exclude == "" {
 				targets = []string{"0.0.0.0/0"}
 			}
@@ -186,6 +189,8 @@ func (r policyRouter) apply(s State, expected row) error {
 			wanted[strings.TrimSuffix(ip, "/32")] = true
 		}
 
+		var remove, add []string
+
 		for _, x := range rows {
 			key := strings.TrimSuffix(x["address"], "/32")
 
@@ -194,17 +199,35 @@ func (r policyRouter) apply(s State, expected row) error {
 				continue
 			}
 
-			if e = r.call("DELETE", lists+"/"+x[".id"], nil, nil); e != nil {
-				return e
-			}
+			remove = append(remove, x[".id"])
 		}
 
 		for ip := range wanted {
-			if e = r.call("PUT", lists, row{"list": name, "address": ip, "comment": r.comment}, nil); e != nil {
-				return e
-			}
+			add = append(add, ip)
 		}
 
+		total := len(remove) + len(add)
+		progress.stage("removing", total)
+
+		e = writeBatch(remove, progress, func(id string) error {
+			return r.call("DELETE", lists+"/"+id, nil, nil)
+		})
+
+		if e != nil {
+			return e
+		}
+
+		progress.stage("adding", total)
+
+		e = writeBatch(add, progress, func(ip string) error {
+			return r.call("PUT", lists, row{"list": name, "address": ip, "comment": r.comment}, nil)
+		})
+
+		if e != nil {
+			return e
+		}
+
+		progress.stage("verifying", total)
 		rows, e = r.entries(name)
 
 		if e != nil {
@@ -242,6 +265,7 @@ func (r policyRouter) apply(s State, expected row) error {
 		return errors.New("rule_changed")
 	}
 
+	progress.stage("switching", progress.snapshot().Total)
 	return r.call("PATCH", mangle+"/"+old[".id"], patch, nil)
 }
 

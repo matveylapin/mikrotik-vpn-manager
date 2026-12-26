@@ -48,12 +48,13 @@ type State struct {
 }
 
 type App struct {
-	mu      sync.Mutex
-	db      *sql.DB
-	router  *router
-	preview *Preview
-	token   string
-	lastErr map[string]string
+	progress applyProgress
+	mu       sync.Mutex
+	db       *sql.DB
+	router   *router
+	preview  *Preview
+	token    string
+	lastErr  map[string]string
 }
 
 func env(k, d string) string {

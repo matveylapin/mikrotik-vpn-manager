@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"reflect"
 	"slices"
 	"time"
 )
@@ -78,7 +79,7 @@ func (a *App) refresh() {
 		}
 
 		if e == nil {
-			e = a.save(v.Policy, s, "scheduled", v.raw)
+			_, e = a.applyPolicy(v, s, "scheduled", v.raw)
 		}
 
 		if e != nil {
@@ -86,6 +87,35 @@ func (a *App) refresh() {
 			log.Print(e)
 		}
 	}
+}
+
+// View.inspect compares the active RouterOS list with the saved revision
+// before every apply, including scheduled refreshes.
+func (a *App) applyPolicy(v View, s State, reason string, expected row) (bool, error) {
+	if v.Drift || !sameRule(v.raw, expected) {
+		return false, errors.New("rule_changed")
+	}
+
+	a.progress.start(v.ID)
+	defer a.progress.clear()
+
+	old := v.current()
+	unchanged := old.ID != 0 && v.Mode == s.Mode && slices.Equal(old.Networks, s.Networks)
+
+	if unchanged && reflect.DeepEqual(old.Config, s.Config) && slices.Equal(old.Skipped, s.Skipped) {
+		// Advance the refresh clock without pushing real changes out of history.
+		if reason == "scheduled" {
+			if err := a.markRefreshed(v.ID, old.ID); err != nil {
+				return false, err
+			}
+		}
+
+		delete(a.lastErr, v.ID)
+		a.preview = nil
+		return true, nil
+	}
+
+	return unchanged, a.persist(v.Policy, s, reason, expected, unchanged)
 }
 
 func (a *App) change(path string, in input, inv Inventory) (any, error) {
@@ -148,7 +178,15 @@ func (a *App) change(path string, in input, inv Inventory) (any, error) {
 			return nil, errors.New("expired")
 		}
 
-		return nil, a.save(v.Policy, p.State, p.Reason, p.Rule)
+		unchanged, err := a.applyPolicy(*v, p.State, p.Reason, p.Rule)
+
+		if err != nil {
+			return nil, err
+		}
+
+		updated, err := a.inventory()
+		updated.RouterUnchanged = unchanged
+		return updated, err
 	}
 
 	return nil, errors.New("missing")
@@ -156,6 +194,13 @@ func (a *App) change(path string, in input, inv Inventory) (any, error) {
 
 func (a *App) api(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
+
+	if r.Method == http.MethodGet && r.URL.Path == "/api/progress" {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(a.progress.snapshot())
+		return
+	}
+
 	write := r.Method == "POST" && r.Header.Get("X-VPM") == "1"
 
 	if !write && (r.Method != "GET" || r.URL.Path != "/api/state") {

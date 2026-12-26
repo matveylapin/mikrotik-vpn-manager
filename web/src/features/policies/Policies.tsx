@@ -19,6 +19,7 @@ import {
 import { Badge, Panel, Modal } from "../../shared/ui";
 import { preview } from "../../shared/api";
 import { localize, reason } from "../../i18n";
+import { ApplyProgress } from "./ApplyProgress";
 import { Routing } from "./Routing";
 
 export function Policies({ m }: { m: Manager }) {
@@ -217,7 +218,9 @@ function Editor({ m, p }: { m: Manager; p: Policy }) {
           <p>
             {p.Rule} / {p.Table}
           </p>
-          {review.state.Mode !== "direct" && (
+          {busy ? (
+            <ApplyProgress policy={p.ID} t={t} />
+          ) : review.state.Mode !== "direct" && (
             <>
               <p>
                 {review.state.Mode === "split" &&

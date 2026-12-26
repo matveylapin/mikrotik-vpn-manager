@@ -37,6 +37,7 @@ export type Policy = {
 };
 export type Inventory = {
   Demo: boolean;
+  RouterUnchanged?: boolean;
   Policies: Policy[];
   Devices: Device[];
   Exclusions: string[];

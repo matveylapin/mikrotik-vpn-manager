@@ -24,7 +24,16 @@ simulates reservations locally. An unassigned address receives no VPN mark
 from this manager.
 
 In **Policies**, select a group, review its members and change the mode.
-The preview expires after ten minutes. Restoring a revision uses its saved
+The preview expires after ten minutes. During application the progress bar
+counts completed removals and additions to the inactive list. Up to three writes
+run concurrently. The estimate covers list writes only. The manager verifies
+the staged list before switching the routing rule.
+
+If the active mode and destinations already match, the manager skips router
+writes. Changes to the schedule or source selection are still saved. An
+unchanged scheduled refresh updates the timestamp without adding a revision.
+
+Restoring a revision uses its saved
 destinations with the current members. It does not undo device assignments.
 
 ## Run locally

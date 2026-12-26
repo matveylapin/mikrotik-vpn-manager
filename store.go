@@ -163,7 +163,16 @@ func (a *App) history(id string) ([]State, error) {
 	return h, rows.Err()
 }
 
-func (a *App) save(p Policy, s State, reason string, expected row) error {
+func (a *App) markRefreshed(policy string, id int64) error {
+	_, err := a.db.Exec(
+		"UPDATE history SET body=json_set(body, '$.At', ?) WHERE id=? AND policy=?",
+		time.Now().UTC().Format(time.RFC3339Nano), id, policy,
+	)
+
+	return err
+}
+
+func (a *App) persist(p Policy, s State, reason string, expected row, unchanged bool) error {
 	s.At = time.Now()
 	s.Reason = reason
 	b, e := json.Marshal(s)
@@ -188,8 +197,10 @@ func (a *App) save(p Policy, s State, reason string, expected row) error {
 		return e
 	}
 
-	if e = a.router.scope(p.ID).apply(s, expected); e != nil {
-		return e
+	if !unchanged {
+		if e = a.router.scope(p.ID).apply(s, expected, &a.progress); e != nil {
+			return e
+		}
 	}
 
 	delete(a.lastErr, p.ID)

@@ -38,7 +38,9 @@ export function useManager() {
     if (result) {
       setData(result);
 
-      if (path !== "state") notify(result.Demo ? t.demoSaved : t.saved);
+      if (path !== "state") {
+        notify(result.Demo ? t.demoSaved : result.RouterUnchanged ? t.unchanged : t.saved);
+      }
     }
 
     return result;

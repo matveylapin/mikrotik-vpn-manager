@@ -67,13 +67,13 @@ func TestSwitch(t *testing.T) {
 	r := router{srv.URL, "test", "test", srv.Client()}
 	s := State{Config: Config{Mode: "split"}, Networks: []string{"1.1.1.1/32"}}
 
-	if r.scope("default").apply(s, nil) == nil || rule["dst-address-list"] != "vpm-a" {
+	if r.scope("default").apply(s, nil, &applyProgress{}) == nil || rule["dst-address-list"] != "vpm-a" {
 		t.Fatal("failed upload changed rule")
 	}
 
 	fail = false
 
-	if e := r.scope("default").apply(s, nil); e != nil || rule["dst-address-list"] != "vpm-b" {
+	if e := r.scope("default").apply(s, nil, &applyProgress{}); e != nil || rule["dst-address-list"] != "vpm-b" {
 		t.Fatal(e)
 	}
 }

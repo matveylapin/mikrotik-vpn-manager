@@ -44,7 +44,7 @@ func TestLegacyMigrationAndHistoryIsolation(t *testing.T) {
 	}
 
 	for range 23 {
-		if err = a.save(p, State{Config: Config{Mode: "direct"}}, "manual", nil); err != nil {
+		if err = a.persist(p, State{Config: Config{Mode: "direct"}}, "manual", nil, false); err != nil {
 			t.Fatal(err)
 		}
 	}
