@@ -180,6 +180,10 @@ under `ghcr.io/<owner>/<repository>` after checks pass.
 | Container image for linux/amd64 and linux/arm64 | `261226-0905` |
 | OCI chart under `charts/mikrotik-vpn-manager` | `0.261226.905` |
 
+After the chart is published, `latest` points to the same multi-platform image
+digest as the release tag. Rerunning an older release also moves `latest`.
+Use the dated tag for reproducible deployments.
+
 Helm requires SemVer, so the chart strips leading zeroes from the date and time
 components. The image tag and chart `appVersion` keep the original Git tag.
 Run `task helm-package TAG=261226-0905` to build the archive locally in `bin/`.
