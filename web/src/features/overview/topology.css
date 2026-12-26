@@ -1,0 +1,96 @@
+.map {
+  display: grid;
+  grid-template-columns: 1fr 0.7fr 1fr 0.7fr 1.35fr;
+  align-items: center;
+  min-height: 206px;
+  background:
+    radial-gradient(#233843 0.8px, transparent 1px) 0 0/16px 16px,
+    linear-gradient(105deg, #101f29, #0b171e);
+  padding: 34px 6%;
+}
+.node,
+.exits > div {
+  background: #0c171e;
+  box-shadow: 0 5px 14px #07101688;
+  border: 1px solid #395464;
+  border-radius: 5px;
+}
+.node {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  padding: 15px 5px;
+  text-align: center;
+}
+.node svg {
+  width: 28px;
+  height: 28px;
+  color: var(--blue);
+  margin-bottom: 5px;
+}
+.central {
+  border-color: #469889;
+  background: #0c2426;
+  color: var(--mint);
+}
+.central svg {
+  color: inherit;
+}
+.wire,
+.fork span {
+  height: 1px;
+  background: var(--blue);
+  position: relative;
+}
+.wire:after,
+.fork span:after {
+  content: "";
+  position: absolute;
+  right: 1px;
+  top: -3px;
+  width: 6px;
+  height: 6px;
+  border-right: 1px solid var(--blue);
+  border-top: 1px solid var(--blue);
+  transform: rotate(45deg);
+}
+.fork {
+  display: grid;
+  gap: 67px;
+  position: relative;
+}
+.fork:before {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 35%;
+  border-left: 1px solid var(--blue);
+}
+.fork:after {
+  content: "";
+  position: absolute;
+  width: 35%;
+  top: 50%;
+  border-top: 1px solid var(--blue);
+}
+.fork span {
+  margin-left: 35%;
+}
+.exits {
+  display: grid;
+  gap: 16px;
+}
+.exits > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  height: 52px;
+  color: var(--blue);
+}
+.exits > div:first-child {
+  color: var(--mint);
+}
+.exits small {
+  margin-left: auto;
+  text-align: right;
+}

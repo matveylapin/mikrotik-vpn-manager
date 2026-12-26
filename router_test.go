@@ -23,7 +23,7 @@ func TestLists(t *testing.T) {
 }
 
 func TestSwitch(t *testing.T) {
-	rule := row{".id": "*1", "comment": "vpn-manager", "disabled": "false", "chain": "prerouting", "action": "mark-routing", "new-routing-mark": "vpn", "in-interface-list": "LAN", "dst-address-type": "!local", "src-address-list": "vpn-clients", "dst-address-list": "vpm-a"}
+	rule := row{"passthrough": "false", ".id": "*1", "comment": "vpn-manager", "disabled": "false", "chain": "prerouting", "action": "mark-routing", "new-routing-mark": "vpn", "in-interface-list": "LAN", "dst-address-type": "!local", "src-address-list": "vpn-clients", "dst-address-list": "vpm-a"}
 	var staged []row
 	fail := true
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -67,13 +67,13 @@ func TestSwitch(t *testing.T) {
 	r := router{srv.URL, "test", "test", srv.Client()}
 	s := State{Config: Config{Mode: "split"}, Networks: []string{"1.1.1.1/32"}}
 
-	if r.apply(s) == nil || rule["dst-address-list"] != "vpm-a" {
+	if r.scope("default").apply(s, nil) == nil || rule["dst-address-list"] != "vpm-a" {
 		t.Fatal("failed upload changed rule")
 	}
 
 	fail = false
 
-	if e := r.apply(s); e != nil || rule["dst-address-list"] != "vpm-b" {
+	if e := r.scope("default").apply(s, nil); e != nil || rule["dst-address-list"] != "vpm-b" {
 		t.Fatal(e)
 	}
 }

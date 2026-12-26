@@ -7,6 +7,8 @@ imagePullSecrets: []
 # ADMIN_PASSWORD is always required. Enable RouterOS only with credentials.
 existingSecret: vpn-manager
 routerEnabled: false
+# Never assign infrastructure addresses to a routing policy.
+protectedIPs: []
 
 # Optional ConfigMap containing only public PEM CA certificates.
 routerCAConfigMap: ""

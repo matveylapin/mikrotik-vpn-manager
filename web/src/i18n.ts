@@ -2,8 +2,8 @@ import en from "./locales/en.json";
 import ru from "./locales/ru.json";
 
 export const translations = { en, ru } satisfies Record<string, typeof en>;
-type Language = keyof typeof translations;
-type Messages = typeof en;
+export type Language = keyof typeof translations;
+export type Messages = typeof en;
 
 export function initialLanguage(): Language {
   const saved = localStorage.getItem("vpm.language");
@@ -30,21 +30,10 @@ export function localize(value: string, t: Messages) {
   const [code, ...details] = text.split(": ");
 
   if (!Object.hasOwn(t, code)) {
-    return t.request_failed + " · " + text;
+    return t.request_failed + " - " + text;
   }
 
   return [t[code as keyof Messages], ...details].join(": ");
-}
-
-export function subnetCount(count: number, lang: Language) {
-  const form = new Intl.PluralRules(lang).select(count);
-  const terms = translations[lang].subnets;
-
-  return (
-    count +
-    " " +
-    (form === "one" ? terms.one : form === "few" ? terms.few : terms.other)
-  );
 }
 
 export function interval(hours: number, lang: Language) {

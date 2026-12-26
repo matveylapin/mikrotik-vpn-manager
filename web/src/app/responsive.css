@@ -1,0 +1,138 @@
+@media (max-width: 940px) {
+  .top {
+    flex-wrap: wrap;
+    gap: 0;
+    padding-top: 10px;
+  }
+  nav {
+    width: 100%;
+    order: 3;
+    margin-top: 8px;
+  }
+  nav button {
+    flex: 1;
+    padding: 12px 4px;
+  }
+  .map {
+    padding: 20px;
+    grid-template-columns: 1fr 0.3fr 1fr 0.4fr 1.5fr;
+  }
+  .workspace {
+    grid-template-columns: 1fr;
+  }
+  aside {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  aside button {
+    padding: 9px;
+  }
+  .device {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 680px) {
+  :root {
+    font-size: 13px;
+  }
+  .brand small,
+  .brand span {
+    display: none;
+  }
+  nav button {
+    font-size: 11px;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .map {
+    padding: 12px;
+    grid-template-columns: 1fr 22px 1fr 24px 1fr;
+    min-height: 160px;
+  }
+  .node,
+  .exits > div {
+    font-size: 11px;
+  }
+  .node small,
+  .exits small {
+    font-size: 10px;
+  }
+  .exits > div {
+    display: grid;
+    gap: 0;
+    height: 56px;
+    justify-items: center;
+    align-content: center;
+    padding: 3px;
+    text-align: center;
+  }
+  .exits small {
+    text-align: center;
+    margin: 0;
+  }
+  .exits {
+    gap: 12px;
+  }
+  .exits svg {
+    height: 14px;
+  }
+  .heading {
+    margin: 20px 0;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .connection {
+    font-size: 11px;
+  }
+  .panel,
+  dialog {
+    padding: 14px;
+  }
+  .panel > header {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  h2 {
+    font-size: 14px;
+  }
+  .matrix {
+    grid-template-columns: 1fr 1fr 20px;
+    gap: 6px;
+  }
+  .matrix > :nth-child(n + 3):not(svg) {
+    display: none;
+  }
+  .line {
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .line > *:last-child {
+    grid-column: 1/-1;
+    color: var(--mint);
+    justify-self: start;
+  }
+  .search {
+    width: 100%;
+  }
+  .search input {
+    flex: 1;
+  }
+  .device select {
+    grid-column: 1/-1;
+  }
+  .modes button {
+    flex-direction: column;
+    font-size: 12px;
+    padding: 10px 4px;
+  }
+  button {
+    min-height: 39px;
+  }
+  footer {
+    flex-direction: column;
+    gap: 4px;
+  }
+  footer span {
+    text-align: left;
+  }
+}

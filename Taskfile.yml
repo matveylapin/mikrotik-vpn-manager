@@ -29,6 +29,12 @@ tasks:
     cmds:
       - go run .
 
+  demo:
+    desc: Run sample policies locally without a router
+    deps: [build]
+    cmds:
+      - ROUTER_URL="" ADMIN_PASSWORD="" PROTECTED_IPS="192.168.1.80" VPM_SAMPLE=1 DB_PATH=bin/policies.db LISTEN=127.0.0.1:18989 ./bin/mikrotik-vpn-manager
+
   build:
     desc: Build the standalone server in bin/
     deps: [build-web]

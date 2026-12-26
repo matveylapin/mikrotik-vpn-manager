@@ -1,12 +1,9 @@
 package main
 
 import (
-	"crypto/rand"
 	"crypto/subtle"
 	"database/sql"
 	"embed"
-	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -28,27 +25,29 @@ import (
 var web embed.FS
 
 type Config struct {
-	Mode  string
-	Sites []string
-	Extra string
-	Hours int
+	Mode    string
+	Sites   []string
+	Extra   string
+	Exclude string
+	Hours   int
 }
 
 type State struct {
 	Config
-	Networks []string
-	At       time.Time
-	Reason   string
-	ID       int64
+	Networks     []string
+	NetworkCount int `json:"NetworkCount,omitempty"`
+	At           time.Time
+	Reason       string
+	ID           int64
 }
 
 type App struct {
 	mu      sync.Mutex
 	db      *sql.DB
 	router  *router
-	preview *State
+	preview *Preview
 	token   string
-	lastErr string
+	lastErr map[string]string
 }
 
 func env(k, d string) string {
@@ -93,6 +92,12 @@ func build(c Config) (State, error) {
 		return s, errors.New("invalid_mode")
 	}
 
+	if c.Mode == "full" {
+		var err error
+		s.Networks, err = exclude([]string{"0.0.0.0/0"}, c.Exclude)
+		return s, err
+	}
+
 	if c.Mode != "split" {
 		return s, nil
 	}
@@ -134,222 +139,16 @@ func build(c Config) (State, error) {
 
 	var e error
 	s.Networks, e = parse(raw.String())
+
+	if e == nil {
+		s.Networks, e = exclude(s.Networks, c.Exclude)
+	}
+
 	return s, e
 }
 
-func (a *App) history() ([]State, error) {
-	rows, e := a.db.Query("SELECT id, body FROM history ORDER BY id DESC LIMIT 20")
-
-	if e != nil {
-		return nil, e
-	}
-
-	defer rows.Close()
-	h := []State{}
-
-	for rows.Next() {
-		var s State
-		var b []byte
-		var id int64
-
-		if e = rows.Scan(&id, &b); e != nil {
-			return nil, e
-		}
-
-		if e = json.Unmarshal(b, &s); e != nil {
-			return nil, e
-		}
-
-		s.ID = id
-		h = append(h, s)
-	}
-
-	return h, rows.Err()
-}
-
-func (a *App) save(s State, reason string) error {
-	s.At = time.Now()
-	s.Reason = reason
-	b, e := json.Marshal(s)
-
-	if e != nil {
-		return e
-	}
-
-	tx, e := a.db.Begin()
-
-	if e != nil {
-		return e
-	}
-
-	defer tx.Rollback()
-
-	if _, e = tx.Exec("INSERT INTO history(body) VALUES(?)", b); e != nil {
-		return e
-	}
-
-	if _, e = tx.Exec("DELETE FROM history WHERE id <= (SELECT max(id)-20 FROM history)"); e != nil {
-		return e
-	}
-
-	if e = a.router.apply(s); e != nil {
-		return e
-	}
-
-	a.lastErr = ""
-	a.preview = nil
-
-	if e = tx.Commit(); e != nil {
-		return fmt.Errorf("history_failed: %w", e)
-	}
-
-	return nil
-}
-
-func (a *App) refresh() {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	h, e := a.history()
-
-	if e != nil || len(h) == 0 {
-		return
-	}
-
-	old := h[0]
-
-	if old.Hours == 0 || old.Mode != "split" || time.Since(old.At) < time.Duration(old.Hours)*time.Hour {
-		return
-	}
-
-	s, e := build(old.Config)
-
-	if e == nil {
-		if len(s.Networks)*2 < len(old.Networks) || len(s.Networks) > 2*len(old.Networks) {
-			e = errors.New("size_changed")
-		} else {
-			e = a.save(s, "scheduled")
-		}
-	}
-
-	if e != nil {
-		a.lastErr = e.Error()
-		log.Print(e)
-	}
-}
-
-func (a *App) api(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "no-store")
-
-	if !a.mu.TryLock() {
-		http.Error(w, "busy", 409)
-		return
-	}
-
-	defer a.mu.Unlock()
-	h, e := a.history()
-
-	if e != nil {
-		http.Error(w, e.Error(), 500)
-		return
-	}
-
-	var current State
-
-	if len(h) > 0 {
-		current = h[0]
-	}
-
-	if r.Method == "POST" && r.Header.Get("X-VPM") == "1" {
-		var in struct {
-			Config
-			Token       string
-			ID, Version int64
-		}
-
-		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 65536)).Decode(&in) != nil || in.Version != current.ID {
-			http.Error(w, "stale", 409)
-			return
-		}
-
-		switch r.URL.Path {
-		case "/api/preview":
-			a.preview = nil
-			var s State
-			s, e = build(in.Config)
-
-			if e == nil {
-				a.preview = &s
-				var key [16]byte
-				rand.Read(key[:])
-				a.token = hex.EncodeToString(key[:])
-				json.NewEncoder(w).Encode(map[string]any{"state": s, "token": a.token})
-				return
-			}
-
-		case "/api/apply":
-			if a.preview == nil || a.token != in.Token {
-				http.Error(w, "expired", 409)
-				return
-			}
-
-			e = a.save(*a.preview, "manual")
-
-		case "/api/rollback":
-			i := slices.IndexFunc(h, func(x State) bool { return x.ID == in.ID })
-
-			if i < 1 {
-				http.Error(w, "missing", 400)
-				return
-			}
-
-			e = a.save(h[i], "rollback")
-
-		default:
-			http.NotFound(w, r)
-			return
-		}
-
-		if e != nil {
-			http.Error(w, e.Error(), 502)
-			return
-		}
-
-		h, e = a.history()
-
-		if e != nil {
-			http.Error(w, e.Error(), 500)
-			return
-		}
-	} else if r.Method != "GET" || r.URL.Path != "/api/state" {
-		http.Error(w, "Method not allowed", 405)
-		return
-	}
-
-	status := "demo"
-	mode := ""
-
-	if a.router.base != "" {
-		x, err := a.router.rule()
-
-		if err != nil {
-			status = err.Error()
-		} else {
-			status = "RouterOS"
-			mode = "split"
-
-			if x["disabled"] == "true" {
-				mode = "direct"
-			} else if x["dst-address-list"] == "vpm-full" {
-				mode = "full"
-			}
-		}
-	}
-
-	json.NewEncoder(w).Encode(map[string]any{"history": h, "status": status, "mode": mode, "error": a.lastErr})
-}
-
 func main() {
-	a := &App{router: newRouter()}
+	a := &App{router: newRouter(), lastErr: map[string]string{}}
 	addr := env("LISTEN", "127.0.0.1:8787")
 	pass := os.Getenv("ADMIN_PASSWORD")
 
@@ -380,7 +179,7 @@ func main() {
 	defer db.Close()
 	a.db = db
 
-	if _, e = db.Exec("CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY AUTOINCREMENT,body BLOB NOT NULL)"); e != nil {
+	if e = a.initDB(); e != nil {
 		log.Fatal(e)
 	}
 

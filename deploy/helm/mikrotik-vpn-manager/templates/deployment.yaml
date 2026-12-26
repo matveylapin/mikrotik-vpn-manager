@@ -40,6 +40,10 @@ spec:
             - name: http
               containerPort: 8787
           env:
+            {{- with .Values.protectedIPs }}
+            - name: PROTECTED_IPS
+              value: {{ join "," . | quote }}
+            {{- end }}
             - name: DB_PATH
               value: /data/vpn.db
             {{- $keys := list "ADMIN_PASSWORD" }}

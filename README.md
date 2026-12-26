@@ -1,14 +1,31 @@
 # MikroTik VPN Manager
 
-A web UI for routing a group of IPv4 clients through an existing VPN on RouterOS 7.
-It updates one firewall rule over HTTPS. The tunnel and its keys stay on the router.
-If the app stops, the last routing policy stays in effect.
+Manage IPv4 routing policies on a MikroTik router running RouterOS 7. Each policy
+has its own clients, destination lists, schedule and 20 saved revisions. Policies
+share an existing VPN routing table. The router keeps forwarding traffic when
+the manager stops.
 
-| Mode | Effect on clients in `vpn-clients` |
+| Mode | Effect on policy members |
 | --- | --- |
-| Direct | Disables the managed rule. Other routing rules still apply. |
-| Split tunnel | Sends selected IPv4 destinations through the VPN. |
-| Full tunnel | Matches `0.0.0.0/0` after your routing exclusions. |
+| Direct | Disable this policy's routing mark. Other router rules still apply. |
+| Split tunnel | Mark matching IPv4 destinations from IPList and manual CIDRs. |
+| Full tunnel | Mark IPv4 destinations except global and policy exclusions. |
+
+## Try the demo
+
+Run `task deps` and `task demo`, then open [localhost:18989](http://127.0.0.1:18989).
+The demo uses synthetic leases and three sample policies in `bin/policies.db.demo`.
+It never connects to RouterOS. Selecting online services fetches real IPList data.
+Use manual IPv4 addresses to test offline.
+
+Open **Devices** to assign an address or move it between policies. Membership
+follows the IP address. Reserve a dynamic lease before assigning it. The demo
+simulates reservations locally. An unassigned address receives no VPN mark
+from this manager.
+
+In **Policies**, select a group, review its members and change the mode.
+The preview expires after ten minutes. Restoring a revision uses its saved
+destinations with the current members. It does not undo device assignments.
 
 ## Run locally
 
@@ -23,7 +40,7 @@ Open [localhost:8787](http://127.0.0.1:8787). Leave `ROUTER_URL` unset for demo 
 The app fetches real [IPList](https://iplist.opencck.org/) data and saves changes
 to `vpn.db.demo` without contacting a router.
 
-Select **Split tunnel**, choose services or enter IPv4 addresses and CIDRs, then
+Open **Policies**, select **Split tunnel**, choose services or enter IPv4 addresses and CIDRs, then
 click **Fetch and review**. Check the ranges before applying. A shared CDN range
 can route unrelated sites through the tunnel.
 
@@ -41,7 +58,14 @@ can route unrelated sites through the tunnel.
 3. Exclude the selected connections from FastTrack. Put exceptions for local
    networks, management traffic, inter-site routes and the VPN endpoint before
    the managed rule. Check for conflicting marks from awg-proxy or other rules.
-4. Replace `vpn-table` with your routing table and add exactly one rule with
+4. Create a nonempty `vpn-exclusions` address list for local and management
+   networks. Place this bypass before the primary policy rule.
+
+```routeros
+/ip firewall mangle add chain=prerouting in-interface-list=LAN src-address-list=vpn-clients dst-address-list=vpn-exclusions action=accept comment="VPN Manager - bypass local networks"
+```
+
+5. Replace `vpn-table` with your routing table and add exactly one rule with
    the comment `vpn-manager`. Check its position before enabling it through the UI.
 
 ```routeros
@@ -57,12 +81,26 @@ handshake and failover on the router separately. IPv6 routing is unchanged.
 | `ROUTER_URL` | Router origin, e.g. `https://router.home.arpa`, without `/rest` |
 | `ROUTER_USER`, `ROUTER_PASSWORD` | RouterOS credentials |
 | `ADMIN_PASSWORD` | Password for the UI user `admin`. Use at least 12 characters. Required for router access or a non-loopback listener. |
+| `PROTECTED_IPS` | Comma-separated infrastructure IPs excluded from assignment. The router IP is protected when the URL uses an IP literal. In Helm use `protectedIPs`. |
 | `LISTEN` | Defaults to `127.0.0.1:8787` locally and `0.0.0.0:8787` in Docker |
 | `DB_PATH` | SQLite file, default `vpn.db`. Demo mode appends `.demo`. |
 
 ## Updates and recovery
 
-Reserve `vpm-a`, `vpm-b` and `vpm-full` for the app. In split mode it writes
+Back up SQLite before upgrading. The first start assigns legacy history to
+`Personal` and reads existing `vpn-clients` membership without rewriting rules.
+Do not run the old binary against a migrated database. Restore the backup
+and check the router before downgrading.
+
+Reserve `vpm-a`, `vpm-b`, `vpm-full` and `vpm-full-alt` for the original policy.
+Additional policies use `vpm-<id>-clients` and separate lists under the same prefix.
+Creating a policy appends a bypass and a disabled mark rule. Check their order
+against other rules. Device moves change the list on one address entry. Each
+client list must contain only distinct enabled static private IPv4 hosts.
+The manager blocks writes when a rule or active destination list conflicts with
+saved state. Review those differences directly on RouterOS.
+
+In split mode the manager writes
 to the inactive list, verifies the entries and switches the rule in one PATCH.
 If the PATCH times out, check the active list on the router before retrying.
 
@@ -113,6 +151,14 @@ Before enabling `httpRoute.enabled`, configure DNS and TLS for the `websecure`
 listener on Gateway `traefik/lan`. Label the namespace `gateway-access=lan`
 if the listener requires it. Helm retains the PVC on uninstall. Set
 `persistence.existingClaim` to the old claim name to reuse it.
+
+## Web source layout
+
+- `web/src/app` owns navigation, language, request state and notifications.
+- `web/src/features` contains overview, policies, devices and settings.
+- `web/src/shared` holds API calls, domain types, selectors and reusable UI.
+- `web/src/locales` stores English and Russian messages. Use ASCII punctuation
+  and Lucide SVG icons.
 
 ## Development and releases
 

@@ -77,10 +77,24 @@ func (r *router) call(method, path string, data row, out any) error {
 	return nil
 }
 
-func (r *router) rule() (row, error) {
+type policyRouter struct {
+	*router
+	comment, clients, prefix string
+}
+
+func (r *router) scope(id string) policyRouter {
+	if id == "default" {
+		return policyRouter{r, "vpn-manager", "vpn-clients", "vpm-"}
+	}
+
+	name := "vpm-" + id
+	return policyRouter{r, name, name + "-clients", name + "-"}
+}
+
+func (r policyRouter) rule() (row, error) {
 	var rows []row
 
-	if e := r.call("GET", mangle+"?comment=vpn-manager", nil, &rows); e != nil {
+	if e := r.call("GET", mangle+"?comment="+r.comment, nil, &rows); e != nil {
 		return nil, e
 	}
 
@@ -88,27 +102,29 @@ func (r *router) rule() (row, error) {
 		return nil, errors.New("rule_missing")
 	}
 
-	x := rows[0]
+	return rows[0], r.validate(rows[0])
+}
 
-	if x["comment"] != "vpn-manager" || x["action"] != "mark-routing" || x["chain"] != "prerouting" || x["new-routing-mark"] == "" || x[".id"] == "" || x["src-address-list"] != "vpn-clients" || x["dst-address-type"] != "!local" || x["in-interface-list"] != "LAN" {
-		return nil, errors.New("rule_invalid")
+func (r policyRouter) validate(x row) error {
+	if x["passthrough"] != "false" || x["comment"] != r.comment || x["action"] != "mark-routing" || x["chain"] != "prerouting" || x["new-routing-mark"] == "" || x[".id"] == "" || x["src-address-list"] != r.clients || x["dst-address-type"] != "!local" || x["in-interface-list"] != "LAN" {
+		return errors.New("rule_invalid")
 	}
 
 	switch x["dst-address-list"] {
-	case "vpm-a", "vpm-b", "vpm-full":
+	case r.prefix + "a", r.prefix + "b", r.prefix + "full", r.prefix + "full-alt":
 	default:
-		return nil, errors.New("foreign_list")
+		return errors.New("foreign_list")
 	}
 
-	return x, nil
+	return nil
 }
 
-func (r *router) entries(name string) ([]row, error) {
+func (r policyRouter) entries(name string) ([]row, error) {
 	var rows []row
 	e := r.call("GET", lists+"?list="+url.QueryEscape(name), nil, &rows)
 
 	for _, x := range rows {
-		if x["list"] != name || x["comment"] != "vpn-manager" || x[".id"] == "" {
+		if x["list"] != name || x["comment"] != r.comment || x[".id"] == "" {
 			return nil, errors.New("foreign_entries")
 		}
 	}
@@ -116,7 +132,7 @@ func (r *router) entries(name string) ([]row, error) {
 	return rows, e
 }
 
-func (r *router) apply(s State) error {
+func (r policyRouter) apply(s State, expected row) error {
 	if r.base == "" {
 		return nil
 	}
@@ -127,23 +143,29 @@ func (r *router) apply(s State) error {
 		return e
 	}
 
+	if expected != nil && !sameRule(old, expected) {
+		return errors.New("rule_changed")
+	}
+
 	patch := row{"disabled": "true"}
 
 	if s.Mode != "direct" {
-		name := "vpm-a"
+		name := r.prefix + "a"
 
 		if old["dst-address-list"] == name {
-			name = "vpm-b"
+			name = r.prefix + "b"
 		}
 
 		targets := s.Networks
 
 		if s.Mode == "full" {
-			name = "vpm-full"
-			targets = []string{"0.0.0.0/0"}
+			name = r.prefix + "full"
+			if len(targets) == 0 && s.Exclude == "" {
+				targets = []string{"0.0.0.0/0"}
+			}
 
-			if old["dst-address-list"] == name && old["disabled"] == "false" {
-				return nil
+			if old["dst-address-list"] == name {
+				name = r.prefix + "full-alt"
 			}
 		}
 
@@ -178,7 +200,7 @@ func (r *router) apply(s State) error {
 		}
 
 		for ip := range wanted {
-			if e = r.call("PUT", lists, row{"list": name, "address": ip, "comment": "vpn-manager"}, nil); e != nil {
+			if e = r.call("PUT", lists, row{"list": name, "address": ip, "comment": r.comment}, nil); e != nil {
 				return e
 			}
 		}
@@ -216,11 +238,19 @@ func (r *router) apply(s State) error {
 		return e
 	}
 
-	for _, key := range []string{".id", "disabled", "dst-address-list", "new-routing-mark"} {
-		if current[key] != old[key] {
-			return errors.New("rule_changed")
-		}
+	if !sameRule(current, old) {
+		return errors.New("rule_changed")
 	}
 
 	return r.call("PATCH", mangle+"/"+old[".id"], patch, nil)
+}
+
+func sameRule(a, b row) bool {
+	for _, key := range []string{".id", "disabled", "dst-address-list", "new-routing-mark"} {
+		if a[key] != b[key] {
+			return false
+		}
+	}
+
+	return true
 }
