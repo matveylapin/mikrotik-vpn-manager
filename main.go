@@ -190,10 +190,6 @@ func main() {
 		}
 	}
 
-	if (a.router.base != "" || !strings.HasPrefix(addr, "127.0.0.1:")) && len(pass) < 12 {
-		log.Fatal("ADMIN_PASSWORD must be at least 12 characters")
-	}
-
 	dbPath := env("DB_PATH", "vpn.db")
 
 	if a.router.base == "" {
